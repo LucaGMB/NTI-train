@@ -1,5 +1,5 @@
 <p align="center">
-<img src="https://raw.githubusercontent.com/FrefLabs/NTI-client/master/src/img/IconoAplicativo.png" width="120" alt="N.T.I. Icono">
+<img src="https://raw.githubusercontent.com/FrefLabs/NTI-client/master/src/img/NTI-LOGO-FINAL.svg" width="280" alt="N.T.I. Logo">
 </p>
 
 <h2 align="center">NTI-train</h2>
