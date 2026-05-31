@@ -1,0 +1,28 @@
+# Compiled
+build/
+dist/
+nbproject/private/
+
+# Generated models and data artifacts
+models/*.nnet
+models/*.csv
+models/*.json
+
+# Config (contains server URL, may differ per environment)
+config.properties
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Test/temp
+test_m2.py

@@ -46,15 +46,21 @@ def normalize_dataset(input_file, output_file, save_params=None, load_params=Non
         df['dia_año'] = df['fecha'].dt.dayofyear  # 1-366
 
         # ====== DEFINICIÓN DE COLUMNAS A NORMALIZAR ======
-        # Min-Max Scaling: características de precio e indicadores técnicos
-        minmax_columns = [
+        # Listas maestras de columnas posibles
+        possible_minmax_columns = [
             'open_hoy', 'high_ayer', 'low_ayer', 'close_ayer', 'gap_apertura',
             'rango_ayer', 'close_position_ayer', 'ATR_14', 'RSI_14', 'SMA_5',
             'SMA_20', 'SMA_50', 'EMA_12', 'EMA_26', 'dia_semana'
         ]
         
-        # Z-Score: características de volumen (distribución con colas largas)
-        zscore_columns = ['volume_ayer', 'volumen_ratio']
+        possible_zscore_columns = ['volume_ayer', 'volumen_ratio']
+        
+        # Filtrar solo las columnas que existen en el dataset
+        minmax_columns = [col for col in possible_minmax_columns if col in df.columns]
+        zscore_columns = [col for col in possible_zscore_columns if col in df.columns]
+        
+        print(f"[NORMALIZE] Columnas MinMax detectadas: {minmax_columns}")
+        print(f"[NORMALIZE] Columnas ZScore detectadas: {zscore_columns}")
         
         normalization_info = {}
 
@@ -74,15 +80,23 @@ def normalize_dataset(input_file, output_file, save_params=None, load_params=Non
 
             # Aplicar Min-Max con parámetros cargados
             for col in minmax_columns:
-                col_min = normalization_info['minmax'][col]['min']
-                col_max = normalization_info['minmax'][col]['max']
-                df[col] = (df[col] - col_min) / (col_max - col_min) if col_max > col_min else 0
+                if col in normalization_info['minmax']:
+                    col_min = normalization_info['minmax'][col]['min']
+                    col_max = normalization_info['minmax'][col]['max']
+                    df[col] = (df[col] - col_min) / (col_max - col_min) if col_max > col_min else 0
+                else:
+                    print(f"[WARNING] No hay parámetros guardados para {col}, se usará 0")
+                    df[col] = 0
 
             # Aplicar Z-Score con parámetros cargados
             for col in zscore_columns:
-                mean = normalization_info['zscore'][col]['mean']
-                std = normalization_info['zscore'][col]['std']
-                df[col] = (df[col] - mean) / std if std > 0 else 0
+                if col in normalization_info['zscore']:
+                    mean = normalization_info['zscore'][col]['mean']
+                    std = normalization_info['zscore'][col]['std']
+                    df[col] = (df[col] - mean) / std if std > 0 else 0
+                else:
+                    print(f"[WARNING] No hay parámetros guardados para {col}, se usará 0")
+                    df[col] = 0
 
         # ====== MODO 2: CALCULAR Y GUARDAR NUEVOS PARÁMETROS ======
         else:
@@ -98,20 +112,26 @@ def normalize_dataset(input_file, output_file, save_params=None, load_params=Non
             df['dia_año'] = df['dia_año'] / 366.0
 
             # Min-Max Scaling para características de precio
-            minmax_scaler = MinMaxScaler((0, 1))
-            df[minmax_columns] = minmax_scaler.fit_transform(df[minmax_columns])
-            normalization_info['minmax'] = {
-                col: {'min': float(minmax_scaler.data_min_[i]), 'max': float(minmax_scaler.data_max_[i])}
-                for i, col in enumerate(minmax_columns)
-            }
+            if minmax_columns:
+                minmax_scaler = MinMaxScaler((0, 1))
+                df[minmax_columns] = minmax_scaler.fit_transform(df[minmax_columns])
+                normalization_info['minmax'] = {
+                    col: {'min': float(minmax_scaler.data_min_[i]), 'max': float(minmax_scaler.data_max_[i])}
+                    for i, col in enumerate(minmax_columns)
+                }
+            else:
+                normalization_info['minmax'] = {}
 
             # Z-Score normalization para características de volumen
-            zscore_scaler = StandardScaler()
-            df[zscore_columns] = zscore_scaler.fit_transform(df[zscore_columns])
-            normalization_info['zscore'] = {
-                col: {'mean': float(zscore_scaler.mean_[i]), 'std': float(zscore_scaler.scale_[i])}
-                for i, col in enumerate(zscore_columns)
-            }
+            if zscore_columns:
+                zscore_scaler = StandardScaler()
+                df[zscore_columns] = zscore_scaler.fit_transform(df[zscore_columns])
+                normalization_info['zscore'] = {
+                    col: {'mean': float(zscore_scaler.mean_[i]), 'std': float(zscore_scaler.scale_[i])}
+                    for i, col in enumerate(zscore_columns)
+                }
+            else:
+                normalization_info['zscore'] = {}
 
             # Guardar parámetros si se especificó
             if save_params:
@@ -122,13 +142,13 @@ def normalize_dataset(input_file, output_file, save_params=None, load_params=Non
         # ====== PREPARACIÓN FINAL DEL DATASET ======
         df = df.drop('fecha', axis=1)
         
-        # Reordenar columnas en el orden correcto para el modelo
-        columnas_finales = [
-            'año', 'dia_año', 'open_hoy', 'high_ayer', 'low_ayer', 'close_ayer',
-            'volume_ayer', 'gap_apertura', 'rango_ayer', 'close_position_ayer',
-            'volumen_ratio', 'ATR_14', 'RSI_14', 'SMA_5', 'SMA_20', 'SMA_50',
-            'EMA_12', 'EMA_26', 'dia_semana', 'close_hoy'
-        ]
+        # Construir lista final de columnas dinámicamente
+        # Orden: temporales + minmax + zscore + target
+        columnas_finales = ['año', 'dia_año'] + minmax_columns + zscore_columns + ['close_hoy']
+        
+        # Verificar que todas existan
+        columnas_finales = [c for c in columnas_finales if c in df.columns]
+        
         df = df[columnas_finales]
 
         # Guardar CSV normalizado sin headers (formato esperado por el modelo)
